@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="h-full bg-slate-50">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BMI 健康體重追蹤系統</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        medical: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                            800: '#065f46',
+                            900: '#064e3b',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Lucide Icons & Chart.js CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .dark ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #334155;
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+        }
+        .dark .glass-card {
+            background: rgba(30, 41, 59, 0.92);
+            border: 1px solid rgba(51, 65, 85, 0.8);
+        }
+
+        /* Gauge bar indicator transition */
+        .gauge-pointer {
+            transition: left 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+    </style>
+</head>
+<body class="h-full font-sans text-slate-800 dark:text-slate-100 antialiased flex flex-col min-h-screen transition-colors duration-200">
+
+    <!-- Navigation Header -->
+    <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-sm transition-colors">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <!-- App Logo -->
+                <div class="flex items-center space-x-3">
+                    <div class="p-2.5 bg-gradient-to-tr from-emerald-600 to-teal-400 text-white rounded-xl shadow-md flex items-center justify-center">
+                        <i data-lucide="scale" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="text-lg font-bold text-slate-900 dark:text-white tracking-tight">BMI 健康管理與數據分析</h1>
+                            <span class="px-2 py-0.5 text-xs font-semibold bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 rounded-full border border-emerald-200 dark:border-emerald-800">衛福部標準</span>
+                        </div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">即時 BMI 體重指標計算與歷史趨勢追蹤系統</p>
+                    </div>
+                </div>
+
+                <!-- Theme Toggle & Header Controls -->
+                <div class="flex items-center space-x-2 sm:space-x-3">
+                    <button onclick="toggleDarkMode()" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors" title="切換深色/淺色模式">
+                        <i data-lucide="moon" id="themeIconMoon" class="w-4 h-4 hidden dark:block"></i>
+                        <i data-lucide="sun" id="themeIconSun" class="w-4 h-4 block dark:hidden"></i>
+                    </button>
+                    <div class="hidden md:flex flex-col text-right pr-3 border-r border-slate-200 dark:border-slate-800">
+                        <span id="liveClock" class="text-xs font-mono font-medium text-slate-600 dark:text-slate-400">2026-10-02 14:00</span>
+                        <span class="text-[10px] text-slate-400 dark:text-slate-500">本地數據同步已啟用</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace Grid -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Left Column: Input Panel -->
+            <div class="lg:col-span-5 space-y-6">
+                <div class="glass-card rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+                            <div class="flex items-center space-x-2">
+                                <i data-lucide="calculator" class="w-5 h-5 text-emerald-600 dark:text-emerald-400"></i>
+                                <h2 class="font-bold text-base text-slate-800 dark:text-slate-200">體適能數據輸入</h2>
+                            </div>
+                            <span class="text-xs text-slate-400">單位：公分 / 公斤</span>
+                        </div>
+
+                        <form id="bmiForm" onsubmit="calculateBMI(event)" class="space-y-4">
+                            <!-- Height Input -->
+                            <div>
+                                <label for="heightInput" class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+                                    身高 (Height) <span class="text-red-500">*</span>
+                                </label>
+                                <div class="relative">
+                                    <input type="number" id="heightInput" step="0.1" min="50" max="250" placeholder="例如：175" required
+                                           class="w-full pl-3.5 pr-12 py-2.5 text-sm font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition text-slate-800 dark:text-slate-100">
+                                    <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">cm</span>
+                                </div>
+                            </div>
+
+                            <!-- Weight Input -->
+                            <div>
+                                <label for="weightInput" class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+                                    體重 (Weight) <span class="text-red-500">*</span>
+                                </label>
+                                <div class="relative">
+                                    <input type="number" id="weightInput" step="0.1" min="10" max="300" placeholder="例如：68.5" required
+                                           class="w-full pl-3.5 pr-12 py-2.5 text-sm font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition text-slate-800 dark:text-slate-100">
+                                    <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">kg</span>
+                                </div>
+                            </div>
+
+                            <!-- Preset Sample Buttons -->
+                            <div class="pt-1">
+                                <span class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 block mb-1.5">快速範例帶入：</span>
+                                <div class="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                                    <button type="button" onclick="setPreset(165, 52)" class="px-2.5 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap">
+                                        165cm / 52kg (正常)
+                                    </button>
+                                    <button type="button" onclick="setPreset(178, 82)" class="px-2.5 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap">
+                                        178cm / 82kg (過重)
+                                    </button>
+                                    <button type="button" onclick="setPreset(160, 42)" class="px-2.5 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap">
+                                        160cm / 42kg (過輕)
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Calculate Button -->
+                            <button type="submit" class="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer mt-2">
+                                <i data-lucide="play" class="w-4 h-4 fill-current"></i> 計算 BMI 並紀錄
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Health Reference Table Quick View -->
+                    <div class="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
+                        <div class="font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between mb-1">
+                            <span>衛福部 BMI 判讀標準表</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-1 text-[11px]">
+                            <span class="text-blue-600 dark:text-blue-400 font-semibold">過輕：BMI &lt; 18.5</span>
+                            <span class="text-emerald-600 dark:text-emerald-400 font-semibold">正常：18.5 ≤ BMI &lt; 24</span>
+                            <span class="text-amber-600 dark:text-amber-400 font-semibold">過重：24 ≤ BMI &lt; 27</span>
+                            <span class="text-rose-600 dark:text-rose-400 font-semibold">肥胖：BMI ≥ 27</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: BMI Score Card & Health Advice Output -->
+            <div class="lg:col-span-7 space-y-6">
+                
+                <div class="glass-card rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col justify-between h-full">
+                    <div>
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                            <div class="flex items-center space-x-2">
+                                <i data-lucide="activity" class="w-5 h-5 text-emerald-600 dark:text-emerald-400"></i>
+                                <h2 class="font-bold text-base text-slate-800 dark:text-slate-200">BMI 分析診斷結果</h2>
+                            </div>
+                            <span id="bmiStatusBadge" class="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                                尚未計算
+                            </span>
+                        </div>
+
+                        <!-- Empty State -->
+                        <div id="emptyBmiState" class="py-12 px-4 text-center flex flex-col items-center justify-center">
+                            <div class="w-16 h-16 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded-full flex items-center justify-center mb-3">
+                                <i data-lucide="bar-chart-2" class="w-8 h-8"></i>
+                            </div>
+                            <h3 class="text-sm font-semibold text-slate-600 dark:text-slate-300 mb-1">等待輸入身體數值...</h3>
+                            <p class="text-xs text-slate-400 max-w-sm">
+                                請在左側輸入身高與體重，按下「計算 BMI」按鈕即可產出分析報告。
+                            </p>
+                        </div>
+
+                        <!-- Active Calculation Output -->
+                        <div id="activeBmiResult" class="hidden my-4 space-y-5">
+                            
+                            <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-100 dark:border-slate-700/50">
+                                <div>
+                                    <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-0.5">您的 BMI 數值 (Score)</span>
+                                    <div class="flex items-baseline gap-2">
+                                        <span id="bmiScoreText" class="text-4xl font-black text-slate-900 dark:text-white tracking-tight">--</span>
+                                        <span id="bmiCategoryText" class="text-lg font-bold text-emerald-600 dark:text-emerald-400">--</span>
+                                    </div>
+                                </div>
+                                <div class="text-left sm:text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-200 dark:border-slate-700">
+                                    <span class="text-xs text-slate-400 block">健康理想體重區間</span>
+                                    <span id="idealWeightText" class="font-mono text-sm font-bold text-slate-700 dark:text-slate-200">
+                                        -- kg
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Dynamic Spectrum Meter / Gauge -->
+                            <div>
+                                <div class="flex justify-between text-[11px] font-bold text-slate-400 mb-1.5">
+                                    <span>15 (過輕)</span>
+                                    <span>18.5 (正常)</span>
+                                    <span>24 (過重)</span>
+                                    <span>27 (肥胖)</span>
+                                    <span>40+</span>
+                                </div>
+
+                                <div class="relative h-4 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-700 flex shadow-inner">
+                                    <div class="h-full bg-blue-400 w-[17.5%]" title="過輕 (<18.5)"></div>
+                                    <div class="h-full bg-emerald-500 w-[27.5%]" title="正常 (18.5-23.9)"></div>
+                                    <div class="h-full bg-amber-400 w-[15%]" title="過重 (24-26.9)"></div>
+                                    <div class="h-full bg-rose-500 w-[40%]" title="肥胖 (≥27)"></div>
+
+                                    <!-- Pointer Arrow -->
+                                    <div id="gaugePointer" class="gauge-pointer absolute top-0 bottom-0 w-2.5 bg-slate-900 dark:bg-white rounded-full shadow-lg border border-white dark:border-slate-900 -ml-1.25" style="left: 0%;"></div>
+                                </div>
+                            </div>
+
+                            <!-- Health Advice Card -->
+                            <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-xl p-4">
+                                <div class="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                                    <i data-lucide="heart-pulse" class="w-4 h-4 text-emerald-600 dark:text-emerald-400"></i>
+                                    臨床護理與健康建議
+                                </div>
+                                <p id="healthAdviceText" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                    --
+                                </p>
+                            </div>
+
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
+                        <span>公式：體重(kg) / 身高(m)²</span>
+                        <span>系統自動同步至 LocalStorage</span>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Historical Trend Chart Section -->
+        <section class="glass-card rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div class="flex items-center space-x-2">
+                    <i data-lucide="trending-up" class="w-5 h-5 text-emerald-600 dark:text-emerald-400"></i>
+                    <h2 class="font-bold text-base text-slate-800 dark:text-slate-200">BMI 歷史變化趨勢圖 (Trend Line)</h2>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-400">綠色區間：正常體重 (18.5 - 24.0)</span>
+                </div>
+            </div>
+
+            <div class="relative w-full h-64 sm:h-80">
+                <canvas id="bmiTrendChart"></canvas>
+            </div>
+        </section>
+
+        <!-- History Logs Section -->
+        <section class="glass-card rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div class="flex items-center space-x-2">
+                    <i data-lucide="history" class="w-5 h-5 text-emerald-600 dark:text-emerald-400"></i>
+                    <h2 class="font-bold text-base text-slate-800 dark:text-slate-200">本地歷史紀錄 (Local Storage Logs)</h2>
+                    <span id="historyCountBadge" class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs px-2.5 py-0.5 rounded-full font-semibold">0 筆</span>
+                </div>
+                <div class="flex items-center space-x-2 self-end sm:self-auto">
+                    <button onclick="exportCSV()" class="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg shadow-sm transition-colors flex items-center gap-1.5">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> 匯出 CSV
+                    </button>
+                    <button onclick="clearAllHistory()" class="px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 hover:bg-red-100 dark:hover:bg-red-900/80 rounded-lg shadow-sm transition-colors flex items-center gap-1.5">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> 清除全部
+                    </button>
+                </div>
+            </div>
+
+            <!-- Table View for Desktop -->
+            <div class="hidden md:block overflow-x-auto">
+                <table class="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                    <thead class="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-semibold uppercase border-b border-slate-200 dark:border-slate-700">
+                        <tr>
+                            <th class="px-4 py-3">紀錄時間</th>
+                            <th class="px-4 py-3">身高 (cm)</th>
+                            <th class="px-4 py-3">體重 (kg)</th>
+                            <th class="px-4 py-3">BMI 數值</th>
+                            <th class="px-4 py-3">健康狀態</th>
+                            <th class="px-4 py-3 text-right">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTableBody" class="divide-y divide-slate-100 dark:divide-slate-800">
+                        <!-- Dynamic Injection -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Mobile Cards View for Small Displays -->
+            <div id="mobileHistoryList" class="md:hidden space-y-3">
+                <!-- Dynamic Mobile Cards -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="mt-auto py-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400 dark:text-slate-500">
+        <p>© 2026 BMI Clinical & Fitness Tracker · 衛生福利部成人肥胖定義參考</p>
+    </footer>
+
+    <script>
+        // Storage Keys & State
+        const STORAGE_KEY = 'bmi_tracker_records_v1';
+        let bmiRecords = [];
+        let trendChart = null;
+
+        // On App Load
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            updateClock();
+            setInterval(updateClock, 1000);
+            
+            // Check System Dark Mode Preference
+            if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+
+            loadRecordsFromStorage();
+            initChart();
+            renderHistoryUI();
+        });
+
+        function updateClock() {
+            const now = new Date();
+            const timeStr = now.getFullYear() + '-' +
+                String(now.getMonth() + 1).padStart(2, '0') + '-' +
+                String(now.getDate()).padStart(2, '0') + ' ' +
+                String(now.getHours()).padStart(2, '0') + ':' +
+                String(now.getMinutes()).padStart(2, '0');
+            const el = document.getElementById('liveClock');
+            if (el) el.innerText = timeStr;
+        }
+
+        function toggleDarkMode() {
+            if (document.documentElement.classList.contains('dark')) {
+                document.documentElement.classList.remove('dark');
+                localStorage.theme = 'light';
+            } else {
+                document.documentElement.classList.add('dark');
+                localStorage.theme = 'dark';
+            }
+            if (trendChart) {
+                trendChart.destroy();
+                initChart();
+            }
+        }
+
+        function setPreset(h, w) {
+            document.getElementById('heightInput').value = h;
+            document.getElementById('weightInput').value = w;
+        }
+
+        // Local Storage Handlers
+        function loadRecordsFromStorage() {
+            try {
+                const data = localStorage.getItem(STORAGE_KEY);
+                bmiRecords = data ? JSON.parse(data) : [];
+            } catch (e) {
+                console.error("Failed to load local storage", e);
+                bmiRecords = [];
+            }
+        }
+
+        function saveRecordsToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(bmiRecords));
+            } catch (e) {
+                console.error("Failed to save local storage", e);
+            }
+        }
+
+        // BMI Calculation Core Logic
+        function calculateBMI(e) {
+            e.preventDefault();
+
+            const heightCm = parseFloat(document.getElementById('heightInput').value);
+            const weightKg = parseFloat(document.getElementById('weightInput').value);
+
+            if (!heightCm || !weightKg || heightCm <= 0 || weightKg <= 0) {
+                alert("請輸入有效的身高與體重數值！");
+                return;
+            }
+
+            const heightM = heightCm / 100;
+            const bmi = parseFloat((weightKg / (heightM * heightM)).toFixed(1));
+
+            // Categorization based on Taiwanese MOHW guidelines
+            let category = "";
+            let badgeClass = "";
+            let advice = "";
+
+            if (bmi < 18.5) {
+                category = "過輕 (Underweight)";
+                badgeClass = "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-300";
+                advice = "您的體重過輕，建議增加優質蛋白質與均衡熱量攝取，並搭配適度肌力訓練以增加肌肉量。";
+            } else if (bmi >= 18.5 && bmi < 24.0) {
+                category = "正常 (Normal)";
+                badgeClass = "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300";
+                advice = "太棒了！您的 BMI 處於理想健康範圍。請繼續保持均衡飲食與規律運動習慣。";
+            } else if (bmi >= 24.0 && bmi < 27.0) {
+                category = "過重 (Overweight)";
+                badgeClass = "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950 dark:text-amber-300";
+                advice = "體重已呈過重趨勢。建議檢視日常飲食油脂與糖分攝取，每週進行至少 150 分鐘中強度有氧運動。";
+            } else if (bmi >= 27.0 && bmi < 30.0) {
+                category = "輕度肥胖 (Mildly Obese)";
+                badgeClass = "bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-950 dark:text-orange-300";
+                advice = "屬於輕度肥胖，可能增加心血管疾病風險。建議制定減重計畫，諮詢營養師進行飲食控制。";
+            } else if (bmi >= 30.0 && bmi < 35.0) {
+                category = "中度肥胖 (Moderately Obese)";
+                badgeClass = "bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950 dark:text-rose-300";
+                advice = "屬於中度肥胖。建議至家醫科或減重門診尋求專業醫療團隊協助評估代謝健康。";
+            } else {
+                category = "重度肥胖 (Severely Obese)";
+                badgeClass = "bg-purple-100 text-purple-700 border-purple-200 dark:bg-purple-950 dark:text-purple-300";
+                advice = "屬於重度肥胖，代謝症候群風險極高。請儘速尋求醫師診療與個別化減重醫學處置。";
+            }
+
+            // Ideal Weight Calculation (BMI 18.5 - 23.9)
+            const minIdeal = (18.5 * heightM * heightM).toFixed(1);
+            const maxIdeal = (23.9 * heightM * heightM).toFixed(1);
+
+            // Update UI Output
+            document.getElementById('emptyBmiState').classList.add('hidden');
+            document.getElementById('activeBmiResult').classList.remove('hidden');
+
+            document.getElementById('bmiScoreText').innerText = bmi;
+            document.getElementById('bmiCategoryText').innerText = category.split(' ')[0];
+            document.getElementById('idealWeightText').innerText = `${minIdeal} ~ ${maxIdeal} kg`;
+            document.getElementById('healthAdviceText').innerText = advice;
+
+            const badge = document.getElementById('bmiStatusBadge');
+            badge.className = `px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border ${badgeClass}`;
+            badge.innerText = category.split(' ')[0];
+
+            // Update Pointer Gauge (Mapped from 15 to 40)
+            const clampedBmi = Math.min(Math.max(bmi, 15), 40);
+            const pointerPercent = ((clampedBmi - 15) / (40 - 15)) * 100;
+            document.getElementById('gaugePointer').style.left = `${pointerPercent}%`;
+
+            // Record Entry
+            const now = new Date();
+            const record = {
+                id: Date.now(),
+                timestamp: `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`,
+                height: heightCm,
+                weight: weightKg,
+                bmi: bmi,
+                category: category.split(' ')[0]
+            };
+
+            bmiRecords.push(record);
+            saveRecordsToStorage();
+            renderHistoryUI();
+            updateChart();
+        }
+
+        // Render Logs Table and Mobile List
+        function renderHistoryUI() {
+            const tbody = document.getElementById('historyTableBody');
+            const mobileList = document.getElementById('mobileHistoryList');
+            const countBadge = document.getElementById('historyCountBadge');
+
+            countBadge.innerText = `${bmiRecords.length} 筆`;
+
+            if (bmiRecords.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="px-4 py-8 text-center text-slate-400 italic">
+                            尚無歷史紀錄。請輸入身高與體重進行第一次計算！
+                        </td>
+                    </tr>`;
+                mobileList.innerHTML = `
+                    <div class="py-6 text-center text-slate-400 text-xs italic">
+                        尚無歷史紀錄。
+                    </div>`;
+                return;
+            }
+
+            // Desktop Table Rows (Reversed to show newest first)
+            const reversed = [...bmiRecords].reverse();
+            tbody.innerHTML = reversed.map(rec => `
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                    <td class="px-4 py-3 font-mono text-slate-500 dark:text-slate-400">${rec.timestamp}</td>
+                    <td class="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">${rec.height} cm</td>
+                    <td class="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">${rec.weight} kg</td>
+                    <td class="px-4 py-3 font-bold text-slate-900 dark:text-white">${rec.bmi}</td>
+                    <td class="px-4 py-3">
+                        <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${getCategoryBadgeColor(rec.category)}">
+                            ${rec.category}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3 text-right">
+                        <button onclick="deleteRecord(${rec.id})" class="text-slate-400 hover:text-red-600 transition-colors">
+                            <i data-lucide="trash" class="w-3.5 h-3.5 inline"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            // Mobile Card List
+            mobileList.innerHTML = reversed.map(rec => `
+                <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-xs space-y-1.5">
+                    <div class="flex items-center justify-between pb-1 border-b border-slate-200 dark:border-slate-700">
+                        <span class="font-mono text-[10px] text-slate-400">${rec.timestamp}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${getCategoryBadgeColor(rec.category)}">
+                            ${rec.category}
+                        </span>
+                    </div>
+                    <div class="flex justify-between items-center pt-1">
+                        <span class="text-slate-600 dark:text-slate-300">
+                            <strong>${rec.height}</strong> cm / <strong>${rec.weight}</strong> kg
+                        </span>
+                        <span class="text-sm font-black text-slate-900 dark:text-white">BMI: ${rec.bmi}</span>
+                        <button onclick="deleteRecord(${rec.id})" class="text-red-500 p-1">
+                            <i data-lucide="trash" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        function getCategoryBadgeColor(cat) {
+            if (cat.includes('過輕')) return 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300';
+            if (cat.includes('正常')) return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300';
+            if (cat.includes('過重')) return 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300';
+            return 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300';
+        }
+
+        function deleteRecord(id) {
+            bmiRecords = bmiRecords.filter(r => r.id !== id);
+            saveRecordsToStorage();
+            renderHistoryUI();
+            updateChart();
+        }
+
+        function clearAllHistory() {
+            if (bmiRecords.length === 0) return;
+            if (confirm("確定要刪除所有的歷史記錄嗎？此動作無法復原。")) {
+                bmiRecords = [];
+                saveRecordsToStorage();
+                renderHistoryUI();
+                updateChart();
+            }
+        }
+
+        // CSV Export Feature
+        function exportCSV() {
+            if (bmiRecords.length === 0) {
+                alert("目前沒有紀錄可供匯出！");
+                return;
+            }
+
+            let csvContent = "data:text/csv;charset=utf-8,\uFEFF";
+            csvContent += "紀錄時間,身高(cm),體重(kg),BMI數值,健康狀態\n";
+
+            bmiRecords.forEach(r => {
+                csvContent += `"${r.timestamp}","${r.height}","${r.weight}","${r.bmi}","${r.category}"\n`;
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `BMI_Health_Logs_${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // Initialize Trend Line Chart using Chart.js
+        function initChart() {
+            const ctx = document.getElementById('bmiTrendChart').getContext('2d');
+            const isDark = document.documentElement.classList.contains('dark');
+            const textColor = isDark ? '#94a3b8' : '#64748b';
+            const gridColor = isDark ? '#334155' : '#e2e8f0';
+
+            const labels = bmiRecords.map(r => r.timestamp.slice(5)); // MM-DD HH:mm
+            const dataScores = bmiRecords.map(r => r.bmi);
+
+            trendChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'BMI 數值',
+                            data: dataScores,
+                            borderColor: '#059669',
+                            backgroundColor: 'rgba(5, 150, 105, 0.15)',
+                            borderWidth: 3,
+                            fill: true,
+                            tension: 0.35,
+                            pointRadius: 5,
+                            pointBackgroundColor: '#059669',
+                            pointHoverRadius: 7
+                        },
+                        {
+                            label: '正常上限 (24.0)',
+                            data: Array(labels.length).fill(24.0),
+                            borderColor: '#f59e0b',
+                            borderWidth: 1.5,
+                            borderDash: [5, 5],
+                            pointRadius: 0,
+                            fill: false
+                        },
+                        {
+                            label: '正常下限 (18.5)',
+                            data: Array(labels.length).fill(18.5),
+                            borderColor: '#3b82f6',
+                            borderWidth: 1.5,
+                            borderDash: [5, 5],
+                            pointRadius: 0,
+                            fill: false
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top',
+                            labels: {
+                                color: textColor,
+                                font: { size: 11, family: 'Inter' }
+                            }
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: { color: textColor, font: { size: 10 } },
+                            grid: { color: gridColor }
+                        },
+                        y: {
+                            min: 12,
+                            max: 38,
+                            ticks: { color: textColor, font: { size: 10 } },
+                            grid: { color: gridColor }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateChart() {
+            if (!trendChart) return;
+            const labels = bmiRecords.map(r => r.timestamp.slice(5));
+            const dataScores = bmiRecords.map(r => r.bmi);
+
+            trendChart.data.labels = labels;
+            trendChart.data.datasets[0].data = dataScores;
+            trendChart.data.datasets[1].data = Array(labels.length).fill(24.0);
+            trendChart.data.datasets[2].data = Array(labels.length).fill(18.5);
+            trendChart.update();
+        }
+    </script>
+</body>
+</html>
